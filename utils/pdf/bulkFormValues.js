@@ -32,7 +32,9 @@ const FORM_KEY_TO_FILL_ID = {
   "35-form-airport-bohw-ht-front": "35-form-airport-bohw-ht-front",
   "36-form-airport-bohw-ht-back": "36-form-airport-bohw-ht-back",
   medicalExamReport: "medicalExamReport",
-  newfrom26: "medicalExamReport"
+  newfrom26: "medicalExamReport",
+  form5: "form5",
+  "form-5-annual-health-report": "form5"
 };
 
 function formatDateDMY(val) {
@@ -314,6 +316,88 @@ function buildHeightPassLikeValues(actualForm, patient) {
   }
 
   return values;
+}
+
+/** FORM-5 template already prints units (Years, /mmhg, /min, %, Meter). Stamp bare values only. */
+function stripForm5Vital(val) {
+  return String(val || "")
+    .replace(/\s*\/\s*min/gi, "")
+    .replace(/\s*mm\s*hg/gi, "")
+    .replace(/\s*%/g, "")
+    .replace(/\s*\/\s*$/g, "")
+    .trim();
+}
+
+/** Printed blank is "Height (in Meter)" — convert cm (>3) to meters. */
+function form5HeightMeters(val) {
+  const n = parseFloat(String(val || "").replace(/[^0-9.]/g, ""));
+  if (!Number.isFinite(n) || n <= 0) return "";
+  if (n > 3) return (n / 100).toFixed(2);
+  return String(n);
+}
+
+function buildForm5Values(actualForm, patient) {
+  const forms = patient?.forms || {};
+  const preMed = forms.preMedical?.data || {};
+  const prevVitals = getPreviousPulseAndBp(forms);
+
+  const rawName = actualForm.name || actualForm["name of worker"] || patient?.name || "";
+  const rawAge = actualForm.age !== undefined && actualForm.age !== "" ? String(actualForm.age).replace(/\D/g, "") : (patient?.age ? String(patient.age).replace(/\D/g, "") : "");
+  const rawDob = formatDateDMY(actualForm.dob || patient?.dob || "");
+  const rawGender = actualForm.gender || patient?.gender || "";
+
+  // FORM-5 stamps a single address line only (no line-2 wrap onto the Gender row)
+  const rawAddress1 = [
+    actualForm.address1 || actualForm["address line 1"] || patient?.address || "",
+    actualForm.address2 || actualForm["address line 2"] || ""
+  ].map((s) => String(s || "").trim()).filter(Boolean).join(", ");
+
+  const rawWeight = stripForm5Vital(actualForm.weight || actualForm.wieght || patient?.weight || preMed.weight || "");
+  const rawHeight = form5HeightMeters(actualForm.height || actualForm.hieght || patient?.height || preMed.height || "");
+  const rawTemp = stripForm5Vital(actualForm.temperature || actualForm.temp || patient?.temperature || preMed.temperature || "");
+  const rawBp = stripForm5Vital(actualForm.bp || patient?.bp || prevVitals.bp || preMed.bp || "");
+  const rawPulse = stripForm5Vital(actualForm.pulse || patient?.pulse || prevVitals.pulse || preMed.pulse || "");
+  const rawSpo2 = stripForm5Vital(actualForm.spo2 || patient?.spo2 || preMed.spo2 || "");
+  const rawRespRate = stripForm5Vital(actualForm.respiratoryRate || actualForm["respiratory rate"] || patient?.respiratoryRate || preMed.respiratoryRate || "");
+
+  const rawExamDate = formatDateDMY(
+    actualForm.examinationDate || actualForm["examination date"] || actualForm.date || patient?.examinationDate || new Date()
+  );
+  const rawDate = formatDateDMY(actualForm.date || actualForm.examinationDate || patient?.examinationDate || new Date());
+  const rawCompanyName = actualForm.companyName || actualForm["company name"] || patient?.company || "";
+  const rawCompanyAddress = actualForm.companyAddress || actualForm["comapany address"] || patient?.companyAddress || "";
+
+  return {
+    "name of worker": rawName,
+    name: rawName,
+    age: rawAge,
+    dob: rawDob,
+    "address line 1": rawAddress1,
+    address1: rawAddress1,
+    "address line 2": "",
+    address2: "",
+    gender: rawGender,
+
+    wieght: rawWeight,
+    weight: rawWeight,
+    hieght: rawHeight,
+    height: rawHeight,
+    temp: rawTemp,
+    temperature: rawTemp,
+    bp: rawBp,
+    pulse: rawPulse,
+    spo2: rawSpo2,
+    "respiratory rate": rawRespRate,
+    respiratoryRate: rawRespRate,
+
+    "examination date": rawExamDate,
+    examinationDate: rawExamDate,
+    date: rawDate,
+    "company name": rawCompanyName,
+    companyName: rawCompanyName,
+    "comapany address": rawCompanyAddress,
+    companyAddress: rawCompanyAddress
+  };
 }
 
 function buildAirportBohwValues(actualForm, patient) {
@@ -670,6 +754,10 @@ function buildBulkFormValues(formKey, patient, prefs, fieldRules) {
     case "postMedical":
     case "newfrom26":
       values = buildMedicalExamReportValues(actualForm, safePatient);
+      break;
+    case "form5":
+    case "form-5-annual-health-report":
+      values = buildForm5Values(actualForm, safePatient);
       break;
     default:
       values = applyCommonDefaults({ ...actualForm }, safePatient);

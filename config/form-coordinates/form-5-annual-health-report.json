@@ -1,0 +1,152 @@
+{
+  "name of worker": {
+    "page": 1,
+    "x": 147,
+    "y": 560,
+    "width": 200,
+    "height": 8,
+    "fontSize": 9
+  },
+  "age": {
+    "page": 1,
+    "x": 82,
+    "y": 542,
+    "width": 22,
+    "height": 8,
+    "fontSize": 9,
+    "lockFontSize": true
+  },
+  "dob": {
+    "page": 1,
+    "x": 217,
+    "y": 542,
+    "width": 70,
+    "height": 8,
+    "fontSize": 9,
+    "lockFontSize": true
+  },
+  "address line 1": {
+    "page": 1,
+    "x": 147,
+    "y": 528,
+    "width": 148,
+    "height": 8,
+    "fontSize": 8
+  },
+  "gender": {
+    "page": 1,
+    "x": 96,
+    "y": 506,
+    "width": 40,
+    "height": 8,
+    "fontSize": 9,
+    "lockFontSize": true
+  },
+  "wieght": {
+    "page": 3,
+    "x": 128,
+    "y": 680,
+    "width": 16,
+    "height": 5,
+    "fontSize": 9,
+    "lockFontSize": true
+  },
+  "hieght": {
+    "page": 3,
+    "x": 135,
+    "y": 660,
+    "width": 45,
+    "height": 9,
+    "fontSize": 9,
+    "lockFontSize": true
+  },
+  "temp": {
+    "page": 3,
+    "x": 167,
+    "y": 640,
+    "width": 42,
+    "height": 9,
+    "fontSize": 9,
+    "lockFontSize": true
+  },
+  "bp": {
+    "page": 3,
+    "x": 107,
+    "y": 618,
+    "width": 37,
+    "height": 9,
+    "fontSize": 9,
+    "lockFontSize": true,
+    "whiteBg": true
+  },
+  "pulse": {
+    "page": 3,
+    "x": 125,
+    "y": 599,
+    "width": 12,
+    "height": 6,
+    "fontSize": 9,
+    "lockFontSize": true
+  },
+  "spo2": {
+    "page": 3,
+    "x": 119,
+    "y": 580,
+    "width": 10,
+    "height": 5,
+    "fontSize": 9,
+    "lockFontSize": true
+  },
+  "respiratory rate": {
+    "page": 3,
+    "x": 160,
+    "y": 561,
+    "width": 9,
+    "height": 5,
+    "fontSize": 9,
+    "lockFontSize": true
+  },
+  "examination date": {
+    "page": 3,
+    "x": 153,
+    "y": 751,
+    "width": 86,
+    "height": 7,
+    "fontSize": 9,
+    "lockFontSize": true,
+    "whiteBg": true
+  },
+  "date": {
+    "page": 4,
+    "x": 84,
+    "y": 98,
+    "width": 62,
+    "height": 6,
+    "fontSize": 8,
+    "lockFontSize": true
+  },
+  "company name": {
+    "page": 4,
+    "x": 113,
+    "y": 48,
+    "width": 180,
+    "height": 10,
+    "fontSize": 9
+  },
+  "comapany address": {
+    "page": 4,
+    "x": 124,
+    "y": 31,
+    "width": 200,
+    "height": 12,
+    "fontSize": 8
+  },
+  "address": {
+    "page": 1,
+    "x": 147,
+    "y": 528,
+    "width": 148,
+    "height": 8,
+    "fontSize": 8
+  }
+}

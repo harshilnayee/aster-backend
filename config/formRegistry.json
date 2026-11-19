@@ -138,5 +138,19 @@
     "displayName": "26 FORM Medical Examination Report",
     "pdfFile": "medical_examination_report.pdf",
     "coordinatesFile": "medical-exam-report.json"
+  },
+  "form5": {
+    "displayName": "FORM-5 Annual Health Examination Report",
+    "pdfFile": "FORM_5_Annual_Health_Examination_Report.pdf",
+    "coordinatesFile": "form-5-annual-health-report.json",
+    "defaultFont": "TimesRoman",
+    "defaultFontSize": 9
+  },
+  "form-5-annual-health-report": {
+    "displayName": "FORM-5 Annual Health Examination Report",
+    "pdfFile": "FORM_5_Annual_Health_Examination_Report.pdf",
+    "coordinatesFile": "form-5-annual-health-report.json",
+    "defaultFont": "TimesRoman",
+    "defaultFontSize": 9
   }
 }

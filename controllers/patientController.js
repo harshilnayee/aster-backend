@@ -181,7 +181,8 @@ const ACTIVE_FORM_KEYS = [
   "13-form-pft-front", "14-form-pft-back", "15-form-vaccination-front",
   "16-form-vaccination-back", "17-form-food-handler-certificate",
   "18-form-vaccine-ircs-forms-2", "19-form-ecg", "25-form-for-medical-fitness-certificate-format",
-  "26-form-death-certificate", "35-form-airport-bohw-ht-front", "36-form-airport-bohw-ht-back"
+  "26-form-death-certificate", "35-form-airport-bohw-ht-front", "36-form-airport-bohw-ht-back",
+  "form5"
 ];
 
 function startOfToday() {

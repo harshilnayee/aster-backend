@@ -112,7 +112,22 @@ export async function fillPdfFromParts(templateBytes, coords, formConfig, formId
 
   const totalPages = pdfDoc.getPageCount();
   for (const [fieldName, coord] of Object.entries(coords || {})) {
-    const val = values[fieldName];
+    let val = values[fieldName];
+    if (val === undefined || val === null || val === "") {
+      const camel = fieldName.replace(/[\s_-]+(.)/g, (_, c) => c.toUpperCase());
+      const lowerNoSpace = fieldName.toLowerCase().replace(/[\s_-]+/g, "");
+      val = values[camel] !== undefined ? values[camel] : values[lowerNoSpace];
+      if ((val === undefined || val === null || val === "") && fieldName === "wieght") val = values.weight;
+      if ((val === undefined || val === null || val === "") && fieldName === "hieght") val = values.height;
+      if ((val === undefined || val === null || val === "") && fieldName === "temp") val = values.temperature;
+      if ((val === undefined || val === null || val === "") && fieldName === "name of worker") val = values.name;
+      if ((val === undefined || val === null || val === "") && fieldName === "comapany address") val = values.companyAddress;
+      if ((val === undefined || val === null || val === "") && fieldName === "company name") val = values.companyName;
+      if ((val === undefined || val === null || val === "") && fieldName === "respiratory rate") val = values.respiratoryRate;
+      if ((val === undefined || val === null || val === "") && fieldName === "examination date") {
+        val = values.examinationDate || values.date;
+      }
+    }
     const pageIndex = (coord.page || 1) - 1;
     if (pageIndex < 0 || pageIndex >= totalPages) continue;
 
