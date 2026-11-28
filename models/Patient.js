@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { newPublicToken } = require("../utils/publicToken");
 
 const FormSchema = new mongoose.Schema({
   data: {
@@ -50,6 +51,11 @@ const PatientSchema = new mongoose.Schema(
       type: String,
       unique: true,
       required: [true, "Patient ID is required"]
+    },
+    // Unguessable id for the public QR card URL (/card/:publicToken). Never derive from patientId.
+    publicToken: {
+      type: String,
+      default: newPublicToken
     },
     name: {
       type: String,
@@ -170,5 +176,9 @@ PatientSchema.index({ clinicId: 1, department: 1 });
 PatientSchema.index({ clinicId: 1, name: 1 });
 PatientSchema.index({ clinicId: 1, mobile: 1 });
 PatientSchema.index({ clinicId: 1, isSample: 1 });
+PatientSchema.index(
+  { publicToken: 1 },
+  { unique: true, partialFilterExpression: { publicToken: { $type: "string" } } }
+);
 
 module.exports = mongoose.model("Patient", PatientSchema);

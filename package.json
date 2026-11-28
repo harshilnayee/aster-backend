@@ -7,6 +7,8 @@
     "start": "node index.js",
     "dev": "nodemon index.js",
     "seed": "node seed.js",
+    "migrate:public-tokens": "node scripts/backfill-public-tokens.js",
+    "test": "jest",
     "postinstall": "playwright install chromium"
   },
   "dependencies": {
@@ -27,7 +29,10 @@
     "playwright": "^1.62.1"
   },
   "devDependencies": {
-    "nodemon": "^3.1.0"
+    "jest": "^29.7.0",
+    "mongodb-memory-server": "^10.4.3",
+    "nodemon": "^3.1.0",
+    "supertest": "^7.3.2"
   },
   "private": true
 }

@@ -1,9 +1,13 @@
 const express = require("express");
 const router = express.Router();
 const analyticsController = require("../controllers/analyticsController");
+const siteVisitController = require("../controllers/siteVisitController");
 const { verifyToken, requireRole } = require("../middleware/auth");
 
-// All analytics routes require auth and are restricted to Admin and Doctor
+// Public visit beacon — no login, no patient data
+router.post("/visit", siteVisitController.recordVisit);
+
+// All other analytics routes require auth and are restricted to Admin and Doctor
 router.use(verifyToken, requireRole("admin", "doctor"));
 
 // GET /api/analytics/summary

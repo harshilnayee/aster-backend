@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const developerController = require("../controllers/developerController");
+const siteVisitController = require("../controllers/siteVisitController");
 const { verifyToken, requireRole } = require("../middleware/auth");
 
 // Public/Authenticated banner endpoint (accessible to all logged-in doctors/staff)
@@ -31,6 +32,7 @@ router.post("/purge-all-sessions", developerController.purgeAllGlobalSessions);
 
 // Form Usage & Platform Analytics — superadmin only
 router.get("/form-analytics", developerController.getFormAnalytics);
+router.get("/site-visits", siteVisitController.getSiteVisitAnalytics);
 
 // Platform Global Banner Announcement update — superadmin only
 router.post("/announcement", developerController.updateAnnouncement);

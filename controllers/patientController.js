@@ -4,7 +4,7 @@ const AuditLog = require("../models/AuditLog");
 const { generatePatientId, generatePatientIdsBatch } = require("../utils/patientId");
 const { encrypt, decrypt } = require("../utils/encryption");
 const { deleteFromR2 } = require("../utils/r2");
-const { listCompletedForms } = require("../utils/publicCardForms");
+const { isPublicToken, ensurePublicToken } = require("../utils/publicToken");
 const { clinicScopeFilter } = require("../utils/tenant");
 
 function escapeRegex(str) {
@@ -80,6 +80,7 @@ function buildPatientListProject() {
   const project = {
     _id: 0,
     patientId: 1,
+    publicToken: 1,
     name: 1,
     age: 1,
     gender: 1,
@@ -597,9 +598,12 @@ async function getPatient(req, res, next) {
     // Search by ObjectId if valid, otherwise search by unique patientId string
     // Always scope to the calling user's clinic (tenantFilter may be unset without middleware)
     const scope = clinicScopeFilter(req);
-    const query = mongoose.Types.ObjectId.isValid(id)
-      ? { _id: id, ...scope }
-      : { patientId: id, ...scope };
+    // Staff QR scans of the new card URL arrive as the card token
+    const query = isPublicToken(id)
+      ? { publicToken: id, ...scope }
+      : mongoose.Types.ObjectId.isValid(id)
+        ? { _id: id, ...scope }
+        : { patientId: id, ...scope };
 
     // lean + minimal populate — avoid heavy savedBy joins on every form open
     const patient = await Patient.findOne(query)
@@ -613,6 +617,10 @@ async function getPatient(req, res, next) {
     }
 
     patient.govIdNumber = decrypt(patient.govIdNumber);
+
+    if (!patient.publicToken) {
+      patient.publicToken = await ensurePublicToken(Patient, patient._id);
+    }
 
     // Employees only see forms they are allowed to access
     if (
@@ -1117,72 +1125,6 @@ async function recordWhatsappReminder(req, res, next) {
   }
 }
 
-function pickText(...values) {
-  for (const v of values) {
-    const s = String(v || "").trim();
-    if (s) return s;
-  }
-  return "";
-}
-
-/**
- * Public QR card for workers scanning an ID without clinic login.
- * GET /api/public/patients/:id
- * Same QR URL as staff; this payload omits Aadhaar, home address, files, and signatures.
- */
-async function getPublicPatientCard(req, res, next) {
-  try {
-    const { id } = req.params;
-    if (!id || String(id).length > 40) {
-      return res.status(400).json({ message: "Invalid patient ID" });
-    }
-
-    const query = mongoose.Types.ObjectId.isValid(id)
-      ? { _id: id }
-      : { patientId: String(id).trim() };
-
-    const patient = await Patient.findOne(query)
-      .select("patientId name surname age gender bloodGroup company department occupation employeeCode photo examinationDate forms")
-      .lean();
-
-    if (!patient) {
-      return res.status(404).json({ message: "Worker record not found" });
-    }
-
-    const forms = patient.forms && typeof patient.forms === "object" ? patient.forms : {};
-    const post = forms.postMedical?.data || {};
-    const vax = forms["15-form-vaccination-front"]?.data || {};
-
-    const completedForms = listCompletedForms(forms);
-
-    return res.status(200).json({
-      patientId: patient.patientId,
-      name: [patient.name, patient.surname].filter(Boolean).join(" ").trim(),
-      age: patient.age ?? null,
-      gender: patient.gender || "",
-      bloodGroup: patient.bloodGroup || "",
-      company: patient.company || "",
-      department: patient.department || "",
-      occupation: patient.occupation || "",
-      employeeCode: patient.employeeCode || "",
-      photo: patient.photo && String(patient.photo).startsWith("http") ? patient.photo : "",
-      examinationDate: patient.examinationDate || "",
-      fitness: {
-        status: pickText(post.fitStatus) || "Pending",
-        validTill: pickText(post.employmentTill),
-        certificateDate: pickText(post.certificateDate)
-      },
-      prescription: pickText(post.treatmentRecommendation),
-      otherMedications: pickText(vax.q10_medicationList),
-      vaccines: pickText(vax.q6_vaccineList),
-      completedForms
-    });
-  } catch (error) {
-    console.error("GetPublicPatientCard error:", error);
-    next(error);
-  }
-}
-
 /**
  * Get total workers/patients count for public landing page stats
  * GET /api/public/patients/stats
@@ -1209,7 +1151,6 @@ module.exports = {
   listCompanies,
   createPatient,
   getPatient,
-  getPublicPatientCard,
   getPublicStats,
   updatePatient,
   bulkCreatePatients,
