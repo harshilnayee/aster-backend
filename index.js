@@ -127,14 +127,21 @@ async function migrateDefaultGenders() {
 const PORT = process.env.PORT || 5000;
 let server;
 
-connectDB().then(async () => {
-  await ensureSuperAdmin();
-  await autoSeed();
-  await migrateDefaultGenders();
-  server = app.listen(PORT, () => {
-    console.log(`Server running in ${process.env.NODE_ENV || "production"} mode on port ${PORT}`);
-  });
+// Open the port first so Render can mark the service ready while MongoDB connects.
+server = app.listen(PORT, () => {
+  console.log(`Server running in ${process.env.NODE_ENV || "production"} mode on port ${PORT}`);
 });
+
+connectDB()
+  .then(async () => {
+    await ensureSuperAdmin();
+    await autoSeed();
+    await migrateDefaultGenders();
+  })
+  .catch((err) => {
+    console.error("Database startup failed:", err.message);
+    process.exit(1);
+  });
 
 function handleShutdown(signal) {
   console.log(`Received ${signal}. Starting graceful shutdown...`);

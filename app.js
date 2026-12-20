@@ -76,6 +76,44 @@ app.get("/health", async (req, res) => {
   }
 });
 
+function waitForDatabase(timeoutMs) {
+  if (mongoose.connection.readyState === 1) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve(mongoose.connection.readyState === 1);
+    }, timeoutMs);
+    function onConnected() {
+      cleanup();
+      resolve(true);
+    }
+    function cleanup() {
+      clearTimeout(timer);
+      mongoose.connection.off("connected", onConnected);
+    }
+    mongoose.connection.once("connected", onConnected);
+    if (mongoose.connection.readyState === 1) {
+      cleanup();
+      resolve(true);
+    }
+  });
+}
+
+// The HTTP port opens before MongoDB finishes connecting. Hold API traffic
+// briefly instead of letting queries fail while the connection is still starting.
+app.use("/api", async (req, res, next) => {
+  if (req.method === "OPTIONS" || mongoose.connection.readyState === 1) {
+    return next();
+  }
+  const ready = await waitForDatabase(20000);
+  if (ready) return next();
+  res.setHeader("Retry-After", "2");
+  return res.status(503).json({
+    success: false,
+    message: "Server is starting. Please retry in a moment."
+  });
+});
+
 const authRoutes = require("./routes/auth");
 const patientRoutes = require("./routes/patients");
 const formRoutes = require("./routes/forms");
