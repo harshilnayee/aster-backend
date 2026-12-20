@@ -1,7 +1,86 @@
+const mongoose = require("mongoose");
 const AuditLog = require("../models/AuditLog");
 const Patient = require("../models/Patient");
 const User    = require("../models/User");
 const Clinic  = require("../models/Clinic");
+const Invoice = require("../models/Invoice");
+const { getRuntimeSnapshot } = require("../utils/runtimeHealth");
+
+const LIVE_HEALTH_URL = "https://aster-backend-3pjk.onrender.com/health";
+const MONGO_STATES = ["Disconnected", "Connected", "Connecting", "Disconnecting"];
+
+async function checkLiveServer() {
+  const started = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const response = await fetch(LIVE_HEALTH_URL, { signal: controller.signal });
+    const body = await response.json().catch(() => ({}));
+    return {
+      url: LIVE_HEALTH_URL,
+      reachable: response.ok,
+      status: body.status || (response.ok ? "UP" : "DOWN"),
+      httpStatus: response.status,
+      responseMs: Date.now() - started,
+      checkedAt: new Date().toISOString()
+    };
+  } catch (error) {
+    return {
+      url: LIVE_HEALTH_URL,
+      reachable: false,
+      status: "DOWN",
+      httpStatus: null,
+      responseMs: Date.now() - started,
+      checkedAt: new Date().toISOString(),
+      message: error.name === "AbortError"
+        ? "Timed out after 20 seconds. The live server may be waking up."
+        : "Could not reach the live server."
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function istDayKey(date) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(date);
+}
+
+function lastDayKeys(count) {
+  const keys = [];
+  const now = new Date();
+  for (let i = count - 1; i >= 0; i -= 1) {
+    keys.push(istDayKey(new Date(now.getTime() - i * 24 * 60 * 60 * 1000)));
+  }
+  return keys;
+}
+
+function dayLabel(key) {
+  const [year, month, day] = key.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC"
+  });
+}
+
+function startOfIstMonth(offsetMonths = 0) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit"
+  }).formatToParts(new Date());
+  const year = Number(parts.find((p) => p.type === "year").value);
+  const month = Number(parts.find((p) => p.type === "month").value);
+  const shifted = new Date(Date.UTC(year, month - 1 + offsetMonths, 1));
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  return new Date(`${y}-${m}-01T00:00:00+05:30`);
+}
 
 const AUDIT_ACTIONS = [
   "patient_created",
@@ -54,6 +133,205 @@ async function getSystemStats(req, res, next) {
     });
   } catch (error) {
     console.error("getSystemStats error:", error);
+    next(error);
+  }
+}
+
+/**
+ * Platform overview for the developer console.
+ * GET /api/developer/overview
+ * Invoice totals are clinic bills, not subscription revenue. Plan prices are not stored.
+ */
+async function getOverview(req, res, next) {
+  try {
+    const now = new Date();
+    const since24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const since7d = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const since14d = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
+    const since30d = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const monthStart = startOfIstMonth(0);
+    const lastMonthStart = startOfIstMonth(-1);
+
+    const [
+      clinicCount,
+      activeClinics,
+      userCount,
+      patientCount,
+      patientsToday,
+      patients7d,
+      patients30d,
+      logins24h,
+      clinics,
+      invoiceAgg,
+      invoiceMonth,
+      invoiceLastMonth,
+      invoiceStatus,
+      topCompanies,
+      recentInvoices,
+      patientDays,
+      invoiceDays,
+      patientsByClinic,
+      usersByClinic
+    ] = await Promise.all([
+      Clinic.countDocuments(),
+      Clinic.countDocuments({ isActive: { $ne: false } }),
+      User.countDocuments({ role: { $ne: "superadmin" } }),
+      Patient.countDocuments(),
+      Patient.countDocuments({ createdAt: { $gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) } }),
+      Patient.countDocuments({ createdAt: { $gte: since7d } }),
+      Patient.countDocuments({ createdAt: { $gte: since30d } }),
+      AuditLog.countDocuments({ action: "login", timestamp: { $gte: since24h } }),
+      Clinic.find().select("name slug doctorName cityState address subscription isActive createdAt").sort({ createdAt: -1 }).lean(),
+      Invoice.aggregate([{ $group: { _id: null, count: { $sum: 1 }, total: { $sum: "$totalAmount" }, avg: { $avg: "$totalAmount" } } }]),
+      Invoice.aggregate([
+        { $match: { createdAt: { $gte: monthStart } } },
+        { $group: { _id: null, count: { $sum: 1 }, total: { $sum: "$totalAmount" } } }
+      ]),
+      Invoice.aggregate([
+        { $match: { createdAt: { $gte: lastMonthStart, $lt: monthStart } } },
+        { $group: { _id: null, count: { $sum: 1 }, total: { $sum: "$totalAmount" } } }
+      ]),
+      Invoice.aggregate([
+        { $group: { _id: "$status", count: { $sum: 1 }, total: { $sum: "$totalAmount" } } }
+      ]),
+      Invoice.aggregate([
+        { $group: { _id: "$companyName", invoices: { $sum: 1 }, total: { $sum: "$totalAmount" }, lastAt: { $max: "$createdAt" } } },
+        { $sort: { total: -1 } },
+        { $limit: 8 }
+      ]),
+      Invoice.find().select("invoiceNo companyName totalAmount status date createdAt").sort({ createdAt: -1 }).limit(8).lean(),
+      Patient.aggregate([
+        { $match: { createdAt: { $gte: since14d } } },
+        { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "Asia/Kolkata" } }, count: { $sum: 1 } } }
+      ]),
+      Invoice.aggregate([
+        { $match: { createdAt: { $gte: since14d } } },
+        { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "Asia/Kolkata" } }, count: { $sum: 1 }, amount: { $sum: "$totalAmount" } } }
+      ]),
+      Patient.aggregate([
+        {
+          $group: {
+            _id: "$clinicId",
+            patientCount: { $sum: 1 },
+            patients7d: { $sum: { $cond: [{ $gte: ["$createdAt", since7d] }, 1, 0] } },
+            lastPatientAt: { $max: "$createdAt" }
+          }
+        }
+      ]),
+      User.aggregate([
+        { $match: { role: { $ne: "superadmin" } } },
+        {
+          $group: {
+            _id: "$clinicId",
+            userCount: { $sum: 1 },
+            activeUsers: { $sum: { $cond: [{ $ne: ["$isActive", false] }, 1, 0] } },
+            lastActiveAt: { $max: { $max: "$activeSessions.lastActiveAt" } }
+          }
+        }
+      ])
+    ]);
+
+    const patientMap = new Map(patientsByClinic.map((row) => [String(row._id), row]));
+    const userMap = new Map(usersByClinic.map((row) => [String(row._id), row]));
+    const clinicRows = clinics.map((clinic) => {
+      const patients = patientMap.get(String(clinic._id)) || {};
+      const users = userMap.get(String(clinic._id)) || {};
+      const patientCountForClinic = patients.patientCount || 0;
+      const monthlyLimit = clinic.subscription?.monthlyLimit || 2500;
+      return {
+        id: clinic._id,
+        name: clinic.name,
+        slug: clinic.slug,
+        doctorName: clinic.doctorName || "",
+        cityState: clinic.cityState || "",
+        address: clinic.address || "",
+        plan: clinic.subscription?.plan || "certifying",
+        planName: clinic.subscription?.planName || "Certifying Surgeon Plan",
+        monthlyLimit,
+        topUpCredits: clinic.subscription?.topUpCredits || 0,
+        loadPercent: monthlyLimit ? Math.min(100, Math.round((patientCountForClinic / monthlyLimit) * 100)) : 0,
+        isActive: clinic.isActive !== false,
+        patientCount: patientCountForClinic,
+        patients7d: patients.patients7d || 0,
+        lastPatientAt: patients.lastPatientAt || null,
+        userCount: users.userCount || 0,
+        activeUsers: users.activeUsers || 0,
+        lastActiveAt: users.lastActiveAt || null,
+        createdAt: clinic.createdAt
+      };
+    });
+
+    const planMap = new Map();
+    for (const row of clinicRows) {
+      const current = planMap.get(row.plan) || { plan: row.plan, planName: row.planName, clinics: 0 };
+      current.clinics += 1;
+      planMap.set(row.plan, current);
+    }
+
+    const patientByDay = new Map(patientDays.map((row) => [row._id, row.count]));
+    const invoiceByDay = new Map(invoiceDays.map((row) => [row._id, row]));
+    const days = lastDayKeys(14);
+
+    return res.status(200).json({
+      generatedAt: now.toISOString(),
+      clients: {
+        clinics: clinicCount,
+        activeClinics,
+        suspendedClinics: Math.max(0, clinicCount - activeClinics),
+        users: userCount,
+        patients: patientCount,
+        rows: clinicRows
+      },
+      activity: {
+        patientsToday,
+        patients7d,
+        patients30d,
+        logins24h,
+        dailyPatients: days.map((day) => ({ day, label: dayLabel(day), count: patientByDay.get(day) || 0 }))
+      },
+      billing: {
+        invoiceCount: invoiceAgg[0]?.count || 0,
+        billedTotal: invoiceAgg[0]?.total || 0,
+        averageInvoice: Math.round(invoiceAgg[0]?.avg || 0),
+        billedThisMonth: invoiceMonth[0]?.total || 0,
+        invoicesThisMonth: invoiceMonth[0]?.count || 0,
+        billedLastMonth: invoiceLastMonth[0]?.total || 0,
+        invoicesLastMonth: invoiceLastMonth[0]?.count || 0,
+        monthChangePercent: invoiceLastMonth[0]?.total
+          ? Math.round((((invoiceMonth[0]?.total || 0) - invoiceLastMonth[0].total) / invoiceLastMonth[0].total) * 100)
+          : null,
+        status: invoiceStatus.map((row) => ({
+          status: row._id || "issued",
+          count: row.count || 0,
+          total: row.total || 0
+        })),
+        topCompanies: topCompanies.map((row) => ({
+          company: row._id || "Unknown company",
+          invoices: row.invoices || 0,
+          total: row.total || 0,
+          lastAt: row.lastAt || null
+        })),
+        recentInvoices: recentInvoices.map((row) => ({
+          id: row._id,
+          invoiceNo: row.invoiceNo,
+          companyName: row.companyName,
+          totalAmount: row.totalAmount || 0,
+          status: row.status || "issued",
+          date: row.date,
+          createdAt: row.createdAt
+        })),
+        daily: days.map((day) => ({
+          day,
+          label: dayLabel(day),
+          count: invoiceByDay.get(day)?.count || 0,
+          amount: invoiceByDay.get(day)?.amount || 0
+        })),
+        note: "These totals are clinic invoices saved in the app. Subscription prices are not stored, so platform fee revenue cannot be calculated."
+      },
+      plans: [...planMap.values()].sort((a, b) => b.clinics - a.clinics)
+    });
+  } catch (error) {
+    console.error("getOverview error:", error);
     next(error);
   }
 }
@@ -727,9 +1005,49 @@ async function exportSystemDiagnostics(req, res, next) {
 }
 
 /**
- * Get Environment Configuration & Vault Health (superadmin only)
- * GET /api/developer/env-health
+ * API health for the developer console.
+ * GET /api/developer/api-health
  */
+async function getApiHealth(req, res, next) {
+  try {
+    const runtime = getRuntimeSnapshot();
+    const dbConnected = mongoose.connection.readyState === 1;
+    let pingMs = null;
+    if (dbConnected) {
+      const started = Date.now();
+      await mongoose.connection.db.admin().ping();
+      pingMs = Date.now() - started;
+    }
+    const live = await checkLiveServer();
+
+    return res.status(200).json({
+      checkedAt: new Date().toISOString(),
+      api: {
+        status: dbConnected ? "UP" : "DEGRADED",
+        uptimeSeconds: Math.floor(process.uptime()),
+        listenMs: runtime.listenMs,
+        nodeVersion: process.version,
+        environment: process.env.NODE_ENV || "production",
+        memoryUsageMB: Math.round(process.memoryUsage().heapUsed / 1024 / 1024)
+      },
+      database: {
+        status: MONGO_STATES[mongoose.connection.readyState] || "Unknown",
+        name: mongoose.connection.name || "",
+        connectMs: runtime.mongoConnectMs,
+        connectedAt: runtime.mongoConnectedAt,
+        attempts: runtime.mongoAttempts,
+        pingMs,
+        lastError: runtime.lastMongoError
+      },
+      live,
+      recentErrors: runtime.recentErrors
+    });
+  } catch (error) {
+    console.error("getApiHealth error:", error);
+    next(error);
+  }
+}
+
 async function getEnvHealth(req, res, next) {
   try {
     const mongoose = require("mongoose");
@@ -815,6 +1133,7 @@ async function getCollectionStats(req, res, next) {
 
 module.exports = {
   getSystemStats,
+  getOverview,
   getAuditLogs,
   getClinics,
   createClinic,
@@ -832,6 +1151,7 @@ module.exports = {
   getFormAnalytics,
   runDatabaseSanityCheck,
   exportSystemDiagnostics,
+  getApiHealth,
   getEnvHealth,
   testNotification,
   getCollectionStats

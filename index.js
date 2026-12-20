@@ -1,9 +1,13 @@
+const { recordError, markListen, markMongoStart, markMongoConnected, markMongoError } = require("./utils/runtimeHealth");
+
 process.on("unhandledRejection", (reason) => {
   console.error("Unhandled Promise Rejection (server stayed up):", reason);
+  recordError({ source: "unhandledRejection", message: reason?.message || reason });
 });
 
 process.on("uncaughtException", (err) => {
   console.error("Uncaught Exception (server stayed up):", err);
+  recordError({ source: "uncaughtException", message: err?.message || err });
 });
 
 const path = require("path");
@@ -26,6 +30,7 @@ let retryCount = 0;
 async function connectDB() {
   while (retryCount < maxRetries) {
     try {
+      markMongoStart();
       await mongoose.connect(MONGO_URI, {
         serverSelectionTimeoutMS: 10000,
         socketTimeoutMS: 45000,
@@ -33,10 +38,12 @@ async function connectDB() {
         minPoolSize: 2,
         family: 4
       });
+      markMongoConnected();
       console.log("Successfully connected to MongoDB.");
       return;
     } catch (error) {
       retryCount++;
+      markMongoError(error.message);
       console.error(`Database connection failed (attempt ${retryCount}/${maxRetries}):`, error.message);
       if (retryCount >= maxRetries) {
         console.error("Exceeded max database connection retries. Exiting server...");
@@ -129,6 +136,7 @@ let server;
 
 // Open the port first so Render can mark the service ready while MongoDB connects.
 server = app.listen(PORT, () => {
+  markListen();
   console.log(`Server running in ${process.env.NODE_ENV || "production"} mode on port ${PORT}`);
 });
 

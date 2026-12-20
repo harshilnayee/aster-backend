@@ -4,6 +4,7 @@ const cors = require("cors");
 const helmet = require("helmet");
 const path = require("path");
 const compression = require("compression");
+const { recordError } = require("./utils/runtimeHealth");
 
 // Load .env for normal runs. Tests set their own env before requiring this file
 // and must not rely on server/.env MONGO_URI (they use mongodb-memory-server).
@@ -150,12 +151,21 @@ app.use((req, res, next) => {
 
 app.use((err, req, res, next) => {
   console.error("Unhandled Exception:", err);
+  const statusCode = err.statusCode || 500;
+  if (statusCode >= 500) {
+    recordError({
+      source: "request",
+      message: err.message || "Internal Server Error",
+      statusCode,
+      path: req.originalUrl,
+      method: req.method
+    });
+  }
 
   if (err.type === "request.aborted" || err.code === "ECONNABORTED" || res.headersSent) {
     return;
   }
 
-  const statusCode = err.statusCode || 500;
   const message = err.message || "Internal Server Error";
 
   res.status(statusCode).json({

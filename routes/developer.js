@@ -11,6 +11,8 @@ router.get("/announcement", verifyToken, developerController.getAnnouncement);
 router.use(verifyToken, requireRole("superadmin"));
 
 router.get("/stats", developerController.getSystemStats);
+router.get("/overview", developerController.getOverview);
+router.get("/api-health", developerController.getApiHealth);
 router.get("/audit-logs", developerController.getAuditLogs);
 
 // Clinic management — superadmin only
