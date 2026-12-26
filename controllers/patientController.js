@@ -774,6 +774,8 @@ async function bulkCreatePatients(req, res, next) {
       const resolvedName = String(name || "").trim() || String(surname || "").trim();
       const ageNum = Number(age);
       const hasAge = Number.isFinite(ageNum) && ageNum > 0;
+      const dobDate = dob ? new Date(dob) : null;
+      const joiningDate = dateOfJoining ? new Date(dateOfJoining) : null;
 
       createdPatients.push({
         patientId,
@@ -789,8 +791,8 @@ async function bulkCreatePatients(req, res, next) {
         occupation,
         govIdType,
         govIdNumber: govIdNumber ? encrypt(govIdNumber) : undefined,
-        dob,
-        dateOfJoining,
+        dob: dobDate && !Number.isNaN(dobDate.getTime()) ? dobDate : undefined,
+        dateOfJoining: joiningDate && !Number.isNaN(joiningDate.getTime()) ? joiningDate : undefined,
         companyAddress,
         city,
         state,
@@ -806,7 +808,7 @@ async function bulkCreatePatients(req, res, next) {
       return res.status(400).json({ message: "No valid patient records to insert." });
     }
 
-    const saved = await Patient.insertMany(createdPatients);
+    const saved = await Patient.insertMany(createdPatients, { ordered: true });
     invalidatePatientDirectoryCache();
 
     // Create Audit Log
@@ -824,7 +826,12 @@ async function bulkCreatePatients(req, res, next) {
     });
   } catch (error) {
     console.error("BulkCreatePatients error:", error);
-    next(error);
+    const duplicate = error?.code === 11000;
+    return res.status(duplicate ? 409 : 500).json({
+      message: duplicate
+        ? "Some patient IDs already exist. Click Confirm again to retry the import."
+        : (error.message || "Could not save the imported records.")
+    });
   }
 }
 
